@@ -173,6 +173,13 @@ export class Board {
   }
 
   async join() {
+    // FIXME: pre-existing typo. syn's field is `heartbeatInterval`; `hearbeatInterval`
+    // has never been read, so the session has always used syn's default heartbeat.
+    // Left as-is to preserve behaviour; syn 0.700.1's joinSession deep-merges
+    // commitStrategy against defaultConfig(), so SnapshotEveryNCommits: 20 still applies.
+    // Note also that newPeersDiscoveryInterval is used as-is from 0.700.0 onwards
+    // (it was internally multiplied by 10 up to 0.600.x), so the 30 s below is now
+    // a 30 s poll rather than a 300 s one.
     if (!this.session) this.session = await this.workspace.joinSession({
       hearbeatInterval: 5 * 1000,
       newPeersDiscoveryInterval: 30 * 1000,

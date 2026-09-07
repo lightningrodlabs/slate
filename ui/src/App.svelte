@@ -81,15 +81,6 @@
             case "main":
               // here comes your rendering logic for the main view
               break;
-            case "block":
-              switch(weClient.renderInfo.view.block) {
-                case "active_boards":
-                  renderType = RenderType.BlockActiveBoards
-                  break;
-                default:
-                  throw new Error("Unknown applet-view block type:"+weClient.renderInfo.view.block);
-              }
-              break;
             case "asset":
               switch (weClient.renderInfo.view.recordInfo.roleName) {
                 case "slate":
@@ -127,9 +118,6 @@
           switch (this.weaveClient.renderInfo.view.type) {
             case "main":
               // here comes your rendering logic for the cross-applet main view
-              //break;
-            case "block":
-              //
               //break;
             default:
               throw new Error("Unknown cross-applet-view render type.")

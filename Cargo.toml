@@ -9,10 +9,13 @@ members = ["dnas/*/zomes/coordinator/*", "dnas/*/zomes/integrity/*"]
 resolver = "2"
 
 [workspace.dependencies]
-hdi = "0.7.0"
-hdk = "0.6.0"
+# Exact pins: this is a frozen DNA line. A rebuild with any other hdi/hdk
+# produces different wasm and therefore a different DNA hash. Never bump,
+# including for 0.7.1.
+hdi = "=0.8.0"
+hdk = "=0.7.0"
 serde = "1.0.193"
-holochain = "0.6.0"
+holochain = "=0.7.0"
 
 #[workspace.dependencies.slate]
 #path = "dnas/slate/zomes/coordinator/slate"
