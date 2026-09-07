@@ -20,7 +20,11 @@
     "build:zomes": "CARGO_TARGET_DIR=target RUSTFLAGS='--cfg getrandom_backend=\"custom\"' cargo build --release --target wasm32-unknown-unknown",
     "local-services": "kitsune2-bootstrap-srv --listen 127.0.0.1:$BOOTSTRAP_PORT",
     "weave-hash": "node scripts/weave-hash.mjs",
-    "weave": "env -u ELECTRON_RUN_AS_NODE TS_NODE_COMPILER_OPTIONS='{\"module\":\"commonjs\",\"target\":\"es2020\",\"esModuleInterop\":true}' weave"
+    "weave": "env -u ELECTRON_RUN_AS_NODE TS_NODE_COMPILER_OPTIONS='{\"module\":\"commonjs\",\"target\":\"es2020\",\"esModuleInterop\":true}' weave",
+    "optimize:zomes": "node scripts/wasm-opt-zomes.mjs",
+    "build:happ:release": "npm run build:zomes && npm run optimize:zomes && hc app pack workdir --recursive",
+    "release:happ": "bash scripts/release-happ.sh",
+    "release:webhapp": "APP_VER=$(node -p \"require('./ui/package.json').version\") && git tag v$APP_VER && git push origin v$APP_VER"
   },
   "devDependencies": {
     "@holochain/hc-spin": "^0.700.0",
