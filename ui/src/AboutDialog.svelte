@@ -80,7 +80,10 @@
             This project's real-time syncronization is powered by <a href="https://github.com/holochain/syn">Syn</a>,
             a library that makes it really easy to build this kind of real-time collaboaration into Holochain apps.
         </p>
-    <p class="small">Copyright © 2023,2024 Holochain Foundation &amp; Lightning Rod Labs.  This software is distributed under the MIT License</p>
+    <p class="small">Copyright © 2023-2025 Holochain Foundation &amp; Lightning Rod Labs.  This software is distributed under the MIT License</p>
+    <p class="small">The canvas is <a href="https://github.com/excalidraw/excalidraw" target="_blank" rel="noopener">Excalidraw</a>,
+        Copyright © 2020 Excalidraw, used under the <a href="https://github.com/excalidraw/excalidraw/blob/master/LICENSE" target="_blank" rel="noopener">MIT License</a>.
+        The handwriting and other fonts bundled with Excalidraw (Excalifont, Virgil, Cascadia, Comic Shanns, Liberation Sans, Lilita One, Nunito, Assistant, Xiaolai) are used under their respective MIT and SIL Open Font licenses.</p>
     {#if importing}
         <div class="export-import" title="Import Canvases">
             <div class="spinning" style="margin:auto"><SvgIcon icon=faSpinner color="#fff"></SvgIcon></div>

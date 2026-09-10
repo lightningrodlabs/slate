@@ -12,3 +12,5 @@
 .running
 *.code-workspace
 .kitsune2_bootstrap_srv
+# excalidraw fonts copied by scripts/copy-excalidraw-assets.mjs
+/ui/public/excalidraw-assets/

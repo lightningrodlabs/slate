@@ -18,7 +18,10 @@
   import { exportBoard } from "./export";
   import AttachmentsList from './AttachmentsList.svelte';
   import AttachmentsDialog from "./AttachmentsDialog.svelte"
-  import { Excalidraw, getSceneVersion } from "@excalidraw/excalidraw";
+  import { Excalidraw, CaptureUpdateAction, reconcileElements } from "@excalidraw/excalidraw";
+  import type { ExcalidrawImperativeAPI, BinaryFiles, AppState, OrderedExcalidrawElement, RemoteExcalidrawElement } from "./excalidrawTypes";
+  import type { BoardState } from "./board";
+  import { elementsNewerThanDoc, sameElements } from "./elementSync";
   import ReactAdapter from "./ReactAdapter.svelte";
   import AboutDialog from "./AboutDialog.svelte";
   import type { WAL } from "@theweave/api";
@@ -37,32 +40,35 @@
   $: session = activeBoard.session
   $: sessionStatus = session.sessionStatus
 
-  let excalidrawAPI = null
-  let isUserActivelyEditing = false
-  let hasUnsavedChanges = false
+  let excalidrawAPI: ExcalidrawImperativeAPI | null = null
 
-  $: if ($state) {
-    if (excalidrawAPI && !isUserActivelyEditing) {
-      // Only update the canvas from remote changes if the user is not actively editing
-      console.log('Remote changes detected, updating Excalidraw canvas...', isUserActivelyEditing, $state.excalidrawElements.length);
-      // XXX: Need to do a cloneDeep here too otherwise resizing elements doesn't trigger
-      //      updateExcalidrawState because it must be editing the $state.excalidrawElements directly and so the scene # is updated internally
-      excalidrawAPI.updateScene({
-        elements: cloneDeep($state.excalidrawElements),
-        // appState: $state.excalidrawAppState
-      })
-      if ($state.excalidrawFileHashes) {
-        const currentFiles = excalidrawAPI.getFiles()
-        const currentExcalidrawFileIds = Object.keys(currentFiles) // ids from excalidraw => hash from file storage
-        const stateFileIds = Object.keys($state.excalidrawFileHashes)
-        const newFileIds = stateFileIds.filter((id) => !currentExcalidrawFileIds.includes(id))
-        for (const id of newFileIds) {
-          const hash = decodeHashFromBase64($state.excalidrawFileHashes[id])
-          tryToDownloadFile(id, hash)
-        }
+  // Doc -> scene. Runs on every document change, including the echo of our own
+  // saves. Instead of replacing the scene wholesale, reconcile element by element
+  // with Excalidraw's own version/nonce rule: local copies that are newer, or that
+  // the user is in the middle of editing, are kept; everything else takes the
+  // doc's copy. Ordering comes from each element's fractional index.
+  $: if ($state && excalidrawAPI) applyDocToScene($state)
+
+  const applyDocToScene = (docState: BoardState) => {
+    const local = excalidrawAPI.getSceneElementsIncludingDeleted()
+    const remote = docState.excalidrawElements as unknown as readonly RemoteExcalidrawElement[]
+    const reconciled = reconcileElements(local, remote, excalidrawAPI.getAppState())
+    if (!sameElements(local, reconciled)) {
+      // NEVER: remote work must not enter the local undo stack
+      excalidrawAPI.updateScene({ elements: reconciled, captureUpdate: CaptureUpdateAction.NEVER })
+    }
+    if (docState.excalidrawFileHashes) {
+      const currentFiles = excalidrawAPI.getFiles()
+      const currentExcalidrawFileIds = Object.keys(currentFiles) // ids from excalidraw => hash from file storage
+      const stateFileIds = Object.keys(docState.excalidrawFileHashes)
+      const newFileIds = stateFileIds.filter((id) => !currentExcalidrawFileIds.includes(id) && !downloadingFiles.has(id))
+      for (const id of newFileIds) {
+        const hash = decodeHashFromBase64(docState.excalidrawFileHashes[id])
+        tryToDownloadFile(id, hash)
       }
     }
   }
+  const downloadingFiles = new Set<string>()
 
   onMount(async () => {
     console.log('mounted', excalidrawAPI, $state)
@@ -73,17 +79,19 @@
   }
 
   const tryToDownloadFile = async (id, fileHash, tries = 1) => {
+    downloadingFiles.add(id)
     try {
       const file = await activeBoard.fileStorageClient.downloadFile(fileHash)
-      file.arrayBuffer().then(data => {
-        const dataArray = new Uint8Array(data)
-        const dataURL = `data:${file.type};base64,${fromUint8Array(dataArray)}`
-        excalidrawAPI.addFiles([{ id, dataURL, mimeType: file.type, created: file.lastModified }])
-      })
+      const data = await file.arrayBuffer()
+      const dataArray = new Uint8Array(data)
+      const dataURL = `data:${file.type};base64,${fromUint8Array(dataArray)}`
+      excalidrawAPI.addFiles([{ id, dataURL, mimeType: file.type, created: file.lastModified } as any])
+      downloadingFiles.delete(id)
     } catch (e) {
       if (tries < 5) {
         setTimeout(() => tryToDownloadFile(id, fileHash, tries + 1), 500)
       } else {
+        downloadingFiles.delete(id)
         console.log("Failed to downloading file", e)
       }
     }
@@ -121,41 +129,23 @@
     store.weaveClient?.assets?.assetToPocket(attachment)
   }
 
-  const checkIfUserIsActivelyEditing = (appState) => {
-    // Detect if user is actively creating, editing, or manipulating objects
-    const isEditing = (
-      appState.editingElement !== null ||           // Creating/drawing a new element
-      appState.resizingElement !== null ||          // Resizing an element
-      appState.editingLinearElement !== null ||     // Editing a line/arrow
-      appState.draggingElement !== null ||          // Dragging to create
-      appState.editingGroupId !== null ||           // Editing text or group
-      appState.isResizing === true ||               // Resizing state (check for true explicitly)
-      appState.isDragging === true                  // Dragging state (check for true explicitly)
-    )
-    return isEditing
-  }
-
-  const saveExcalidrawChanges = throttle(async (excalidrawElements, excalidrawAppState, excalidrawFiles) => {
-    // console.log('Throttled saveExcalidrawChanges called', getSceneVersion($state.excalidrawElements), getSceneVersion(excalidrawElements));
-    if (getSceneVersion($state.excalidrawElements) !== getSceneVersion(excalidrawElements)) {
-      await activeBoard.requestChanges([{ type: 'set-excalidraw', excalidrawElements, excalidrawAppState }])
-      await activeBoard.updateFiles(excalidrawFiles)
-      // Check if user is still editing after save
-      isUserActivelyEditing = checkIfUserIsActivelyEditing(excalidrawAppState)
+  // Scene -> doc. Every Excalidraw change (drags, undo, delete key, style panel,
+  // paste, nudges...) goes through here; there is no "actively editing" gate any
+  // more. Only elements that are new or newer than the doc's copy are sent, so the
+  // echo of a remote update or of our own save costs nothing, and a stale scene can
+  // never overwrite newer remote work.
+  const pushSceneToDoc = throttle((elements: readonly OrderedExcalidrawElement[], files: BinaryFiles) => {
+    const doc = activeBoard.state()
+    if (!doc) return
+    const changed = elementsNewerThanDoc(elements, doc.excalidrawElements as any)
+    if (changed.length > 0) {
+      activeBoard.requestChanges([{ type: 'set-excalidraw', excalidrawElements: changed }])
     }
-  }, 3000, { 'leading': true, 'trailing': true })
+    activeBoard.updateFiles(files)
+  }, 1000, { leading: true, trailing: true })
 
-  const updateExcalidrawState = (excalidrawElements, excalidrawAppState, excalidrawFiles) => {
-    // Check editing state immediately (not throttled)
-    const currentlyEditing = checkIfUserIsActivelyEditing(excalidrawAppState)
-    
-    if (currentlyEditing) {
-      isUserActivelyEditing = true
-    } else if (isUserActivelyEditing) {
-      // Throttled save to Syn
-      saveExcalidrawChanges(excalidrawElements, excalidrawAppState, excalidrawFiles)
-    }
-    
+  const onExcalidrawChange = (elements: readonly OrderedExcalidrawElement[], _appState: AppState, files: BinaryFiles) => {
+    pushSceneToDoc(elements, files)
   }
 
   const embedToolFrame = (element, state) => {
@@ -182,8 +172,6 @@
   }
 
   const autoEdit = async () => {
-    isUserActivelyEditing = true // Prevent remote updates during auto edit
-
     // Use the Excalidraw API directly instead of simulating events
     if (excalidrawAPI) {
       console.log('Using Excalidraw API to create rectangle')
@@ -222,7 +210,8 @@
       
       const currentElements = excalidrawAPI.getSceneElements()
       excalidrawAPI.updateScene({
-        elements: [...currentElements, rectangle]
+        elements: [...currentElements, rectangle as any],
+        captureUpdate: CaptureUpdateAction.IMMEDIATELY,
       })
       console.log('Rectangle created via API:', rectangle)
     } else {
@@ -336,7 +325,6 @@
         >
           {autoEditActive ? '⏹' : '▶'}
         </button>
-        ({isUserActivelyEditing ? 'Editing' : 'Saved'})
       {/if}
 
       <span 
@@ -372,7 +360,7 @@
         class="excalidraw"
         excalidrawAPI={setExcalidrawAPI}
         initialData={{ elements: $state.excalidrawElements, appState: {} }}
-        onChange={updateExcalidrawState}
+        onChange={onExcalidrawChange}
         renderEmbeddable={(element, appState) => { return embedToolFrame(element, state) }}
         validateEmbeddable={(link) => { return true }}
       />

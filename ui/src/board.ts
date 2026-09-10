@@ -1,14 +1,11 @@
-import { cloneDeep, pickBy } from "lodash";
 import type { DocumentStore, SessionStore, WorkspaceStore, SynStore } from "@holochain-syn/core";
 import { FileStorageClient } from "@holochain-open-dev/file-storage";
 import { get, type Readable } from "svelte/store";
-import { v1 as uuidv1 } from "uuid";
-import { type AgentPubKey, type EntryHash, type EntryHashB64, encodeHashToBase64, type AgentPubKeyB64, type Timestamp } from "@holochain/client";
-import type { WAL } from "@theweave/api";
+import { type AgentPubKey, type EntryHash, type EntryHashB64, encodeHashToBase64 } from "@holochain/client";
 import { BoardType } from "./boardList";
-import type { AppState, ExcalidrawElement, BinaryFiles } from "@excalidraw/excalidraw/types";
+import type { AppState, BinaryFiles, ExcalidrawElement } from "./excalidrawTypes";
 import { dataURItoBlob, type WALUrl } from "./util";
-import isEqual from 'lodash-es/isEqual.js';
+import { mergeElementsIntoDoc, type SyncableElement } from "./elementSync";
 
 export type BoardProps = {
   bgUrl: string,
@@ -22,7 +19,7 @@ export interface BoardState {
   props: BoardProps;
   boundTo: Array<WALUrl>
   excalidrawElements: ExcalidrawElement[];
-  excalidrawAppState: AppState;
+  excalidrawAppState: Partial<AppState>;
   excalidrawFileHashes: { [id: string]: EntryHashB64 };
 }
 
@@ -40,9 +37,10 @@ export type BoardDelta =
       props: BoardProps;
     }
   | {
+      // Elements from the local scene that are new or newer than the doc's copy.
+      // The grammar re-checks versions, so sending the full scene is also safe.
       type: "set-excalidraw";
-      excalidrawElements: ExcalidrawElement[];
-      excalidrawAppState: AppState;
+      excalidrawElements: readonly ExcalidrawElement[];
     }
   | {
       type: "set-excalidraw-files";
@@ -65,7 +63,7 @@ export const boardGrammar = {
     return state
   },
 
-  async applyDelta(
+  applyDelta(
     delta: BoardDelta,
     state: BoardState,
     _ephemeralState: any,
@@ -83,37 +81,26 @@ export const boardGrammar = {
       case "set-props":
         state.props = delta.props
         break;
-      case "set-excalidraw":
-        // For some reason the customData key is set to undefined which breaks in syn code getValueDescription`
-        // Convert Automerge array and objects to regular JavaScript objects for processing
-        const currentElements = JSON.parse(JSON.stringify(state.excalidrawElements))
-        // console.log("Current excalidraw elements: ", currentElements, " Incoming elements: ", delta.excalidrawElements)
-        const newElementsToAdd = delta.excalidrawElements
-          .filter(de => !currentElements.find(se => se.id === de.id))
-          .map(e => pickBy(e, (v, k) => typeof(v) !== "undefined"))
-        // const newElementsToUpdate = delta.excalidrawElements.filter(de => currentElements.find(se => se.id === de.id)).map(e => pickBy(e, (v, k) => typeof(v) !== "undefined"))
-        const retainedItems = delta.excalidrawElements.filter(de => currentElements.find(se => se.id === de.id))
-        const itemsToUpdate = retainedItems.filter(de => {
-          const currentItem = currentElements.find(se => se.id === de.id)
-          return isEqual(currentItem, de) === false
-        })
-        const newElementsToUpdate = itemsToUpdate.map(e => pickBy(e, (v, k) => typeof(v) !== "undefined"))
-
-        console.log("Updating excalidraw elements. To add: ", newElementsToAdd.length, " To update: ", newElementsToUpdate.length)
-
-        // Add new elements
-        state.excalidrawElements.push(...newElementsToAdd)
-        // Update existing elements
-        for (const updatedElement of newElementsToUpdate) {
-          const index = state.excalidrawElements.findIndex(e => e.id === updatedElement.id)
-          if (index !== -1) {
-            state.excalidrawElements[index] = cloneDeep(updatedElement)
-          }
+      case "set-excalidraw": {
+        // Version-gated, property-level merge (see elementSync.ts). Elements are
+        // never removed: Excalidraw deletes by setting `isDeleted`, and z-order is
+        // carried by each element's fractional `index`, so the list is append-only.
+        const result = mergeElementsIntoDoc(
+          state.excalidrawElements as unknown as SyncableElement[],
+          delta.excalidrawElements as unknown as readonly SyncableElement[],
+        )
+        if (result.added || result.updated) {
+          console.log("Merged excalidraw elements:", result)
         }
         break;
+      }
       case "set-excalidraw-files":
-        console.log("set-excalidraw-files = ", delta.fileHashes)
-        state.excalidrawFileHashes = delta.fileHashes
+        // Merge per file id so two peers uploading different files concurrently
+        // both keep their entries.
+        if (!state.excalidrawFileHashes) state.excalidrawFileHashes = {}
+        for (const [id, hash] of Object.entries(delta.fileHashes)) {
+          if (state.excalidrawFileHashes[id] !== hash) state.excalidrawFileHashes[id] = hash
+        }
         break;
     }
   },
@@ -214,29 +201,43 @@ export class Board {
   }
 
   async requestChanges(deltas: Array<BoardDelta>) {
-    console.log("REQUESTING BOARD CHANGES: ", deltas, deltas[0]?.["excalidrawElements"].length)
-    this.session.change(async (state,_eph)=>{
+    if (!this.session) return
+    this.session.change((state, _eph) => {
       for (const delta of deltas) {
-        await boardGrammar.applyDelta(delta, state, _eph, undefined)
+        boardGrammar.applyDelta(delta, state, _eph, undefined)
       }
     })
   }
 
+  // File ids whose upload is in flight, so a throttled save does not re-upload them.
+  private uploadingFiles = new Set<string>()
+
+  /** Upload any scene files the document does not know about yet. */
   async updateFiles(files: BinaryFiles) {
-    const fileHashes = {}
-    for (const fileId in files) {
-      const fileData = files[fileId]
-      const file = new File([dataURItoBlob(fileData.dataURL)], fileData.id, {
-        lastModified: fileData.created,
-        type: fileData.mimeType
-      });
-      const hash = await this.fileStorageClient.uploadFile(file)
-      fileHashes[fileData.id] = encodeHashToBase64(hash)
+    const known = this.state()?.excalidrawFileHashes ?? {}
+    const pending = Object.values(files).filter(f => !known[f.id] && !this.uploadingFiles.has(f.id))
+    if (pending.length === 0) return
+    const fileHashes: { [id: string]: EntryHashB64 } = {}
+    for (const fileData of pending) {
+      this.uploadingFiles.add(fileData.id)
+      try {
+        const file = new File([dataURItoBlob(fileData.dataURL)], fileData.id, {
+          lastModified: fileData.created,
+          type: fileData.mimeType
+        });
+        const hash = await this.fileStorageClient.uploadFile(file)
+        fileHashes[fileData.id] = encodeHashToBase64(hash)
+      } catch (e) {
+        console.error("Failed to upload excalidraw file", fileData.id, e)
+      } finally {
+        this.uploadingFiles.delete(fileData.id)
+      }
     }
-    console.log("fileHashes = ", fileHashes)
-    this.session.change((state, _eph) => {
-      boardGrammar.applyDelta({ type: 'set-excalidraw-files', fileHashes }, state, _eph, undefined)
-    })
+    if (Object.keys(fileHashes).length > 0 && this.session) {
+      this.session.change((state, _eph) => {
+        boardGrammar.applyDelta({ type: 'set-excalidraw-files', fileHashes }, state, _eph, undefined)
+      })
+    }
   }
 
   sessionParticipants() {
