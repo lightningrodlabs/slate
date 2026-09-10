@@ -16,8 +16,11 @@
 
   const appId = import.meta.env.VITE_APP_ID ? import.meta.env.VITE_APP_ID : 'slate'
   const roleName = 'slate'
-  const appPort = import.meta.env.VITE_APP_PORT ? import.meta.env.VITE_APP_PORT : 8888
-  const adminPort = import.meta.env.VITE_ADMIN_PORT
+  // In non-Weave (standalone / e2e) mode the conductor can be chosen per page
+  // with ?adminPort=N&appPort=M so one dev server can serve several agents.
+  const urlParams = new URLSearchParams(window.location.search)
+  const appPort = urlParams.get('appPort') ?? (import.meta.env.VITE_APP_PORT ? import.meta.env.VITE_APP_PORT : 8888)
+  const adminPort = urlParams.get('adminPort') ?? import.meta.env.VITE_ADMIN_PORT
   const url = `ws://localhost:${appPort}`;
 
   let client: AppWebsocket
@@ -58,7 +61,7 @@
             url: new URL(`ws://localhost:${adminPort}`)
           })
           tokenResp = await adminWebsocket.issueAppAuthenticationToken({
-            installed_app_id: "notebooks",
+            installed_app_id: appId,
           });
           const x = await adminWebsocket.listApps({})
           console.log("apps", x)

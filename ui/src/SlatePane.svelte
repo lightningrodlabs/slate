@@ -26,6 +26,7 @@
   import AboutDialog from "./AboutDialog.svelte";
   import type { WAL } from "@theweave/api";
   import '@holochain-syn/core/dist/elements/session-participants.js'
+  import { installTestHook } from "./testHook";
 
   const { getStore } :any = getContext("store");
   let store: SlateStore = getStore();
@@ -39,6 +40,7 @@
   $: state = activeBoard.readableState()
   $: session = activeBoard.session
   $: sessionStatus = session.sessionStatus
+  $: installTestHook({ board: activeBoard })
 
   let excalidrawAPI: ExcalidrawImperativeAPI | null = null
 
@@ -76,6 +78,7 @@
 
   const setExcalidrawAPI = (api) => {
     excalidrawAPI = api
+    installTestHook({ excalidrawAPI: api, board: activeBoard })
   }
 
   const tryToDownloadFile = async (id, fileHash, tries = 1) => {

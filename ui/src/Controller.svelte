@@ -8,6 +8,7 @@
   import type { ProfilesStore } from "@holochain-open-dev/profiles";
   import BoardMenu from "./BoardMenu.svelte";
   import type { WeaveClient } from '@theweave/api';
+  import { installTestHook } from './testHook';
 
   export let roleName = ""
   export let client : AppClient
@@ -21,6 +22,8 @@
     roleName,
   );
   let synStore: SynStore = store.synStore
+
+  installTestHook({ store, synStore })
 
   $: activeBoardHash = store.boardList.activeBoardHash
   $: activeBoard = store.boardList.activeBoard
