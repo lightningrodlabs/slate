@@ -25,6 +25,7 @@ export default defineConfig({
       timeout: 180_000,
       stdout: "pipe",
       stderr: "pipe",
+      gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
     },
     {
       command: `npx -w ui vite --port ${PORTS.ui} --strictPort --clearScreen false`,
