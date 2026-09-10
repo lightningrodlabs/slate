@@ -14,3 +14,7 @@
 .kitsune2_bootstrap_srv
 # excalidraw fonts copied by scripts/copy-excalidraw-assets.mjs
 /ui/public/excalidraw-assets/
+
+# e2e harness output and conductor sandboxes
+/e2e/__results__/
+/e2e/.sandboxes/

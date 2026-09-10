@@ -4,7 +4,8 @@
   "private": true,
   "workspaces": [
     "ui",
-    "tests"
+    "tests",
+    "e2e"
   ],
   "scripts": {
     "dev": "VITE_ADMIN_PORT=$(port) VITE_APP_PORT=$(port) BOOTSTRAP_PORT=$(port) UI_PORT=8888 npm run x",
@@ -24,7 +25,8 @@
     "optimize:zomes": "node scripts/wasm-opt-zomes.mjs",
     "build:happ:release": "npm run build:zomes && npm run optimize:zomes && hc app pack workdir --recursive",
     "release:happ": "bash scripts/release-happ.sh",
-    "release:webhapp": "APP_VER=$(node -p \"require('./ui/package.json').version\") && git tag v$APP_VER && git push origin v$APP_VER"
+    "release:webhapp": "APP_VER=$(node -p \"require('./ui/package.json').version\") && git tag v$APP_VER && git push origin v$APP_VER",
+    "test:e2e": "npm run build:happ && npm test -w e2e"
   },
   "devDependencies": {
     "@holochain/hc-spin": "^0.700.0",
