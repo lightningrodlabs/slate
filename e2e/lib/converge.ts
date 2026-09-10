@@ -1,0 +1,50 @@
+// e2e/lib/converge.ts
+import type { Agent } from "./agents";
+import { docElements, sceneElements, type El } from "./scene";
+
+/** Order-independent identity of a list of elements, including the merged content we care about. */
+export function elementFingerprint(els: El[]): string {
+  return JSON.stringify(
+    [...els]
+      .sort((p, q) => p.id.localeCompare(q.id))
+      .map((e) => [e.id, e.version, e.versionNonce, e.isDeleted, e.x, e.y, e.width, e.height, e.strokeColor, e.text ?? null, e.index ?? null]),
+  );
+}
+
+function diffSummary(label: string, fps: string[]): string {
+  return fps.map((f, i) => `${label}[${i}] ${f.length} chars, ${JSON.parse(f).length} elements`).join("\n");
+}
+
+/**
+ * Resolve when every agent's document is identical, every agent's scene equals
+ * its own document, and that has been true for `settle` ms.
+ */
+export async function waitForConvergence(agents: Agent[], opts: { timeout?: number; settle?: number } = {}): Promise<El[]> {
+  const timeout = opts.timeout ?? 90_000;
+  const settle = opts.settle ?? 3_000;
+  const t0 = Date.now();
+  let stableSince: number | undefined;
+  let stableFp: string | undefined;
+  let lastDocFps: string[] = [];
+  let lastSceneFps: string[] = [];
+  while (Date.now() - t0 < timeout) {
+    const docs = await Promise.all(agents.map((a) => docElements(a.page)));
+    const scenes = await Promise.all(agents.map((a) => sceneElements(a.page)));
+    lastDocFps = docs.map(elementFingerprint);
+    lastSceneFps = scenes.map(elementFingerprint);
+    const docsAgree = lastDocFps.every((f) => f === lastDocFps[0]);
+    const scenesMatchDocs = lastSceneFps.every((f, i) => f === lastDocFps[i]);
+    if (docsAgree && scenesMatchDocs) {
+      if (stableFp === lastDocFps[0]) {
+        if (Date.now() - (stableSince as number) >= settle) return docs[0];
+      } else {
+        stableFp = lastDocFps[0];
+        stableSince = Date.now();
+      }
+    } else {
+      stableFp = undefined;
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`no convergence within ${timeout}ms\n${diffSummary("doc", lastDocFps)}\n${diffSummary("scene", lastSceneFps)}`);
+}
