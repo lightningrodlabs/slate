@@ -66,9 +66,15 @@ const fp = (e: El | undefined) => e && fingerprintFields(e);
  * (docs agree, one or more scenes disagree with their own doc) or a genuine doc
  * disagreement.
  */
-export async function convergeOrDiagnose(agents: Agent[], elementIds: string[], label: string) {
+export async function convergeOrDiagnose(
+  agents: Agent[],
+  elementIds: string[],
+  labelOrOpts: string | { label?: string; timeout?: number; settle?: number },
+) {
+  const opts = typeof labelOrOpts === "string" ? { label: labelOrOpts } : labelOrOpts;
+  const label = opts.label ?? "convergence";
   try {
-    return { els: await waitForConvergence(agents), diverged: false as const };
+    return { els: await waitForConvergence(agents, opts), diverged: false as const };
   } catch (err) {
     const states = await Promise.all(agents.map(async (ag) => {
       const docs = await docElements(ag.page);
