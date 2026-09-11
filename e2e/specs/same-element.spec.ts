@@ -2,8 +2,8 @@
 // Scenario 2: two agents edit the same element at the same time while a third
 // only watches. Convergence is mandatory; which edit wins is reported.
 import { test, expect, createBoard, openBoard } from "../lib/agents";
-import { addRect, updateElement, dragElement, typeText, undo, byId, docElements, sceneElements } from "../lib/scene";
-import { waitForConvergence } from "../lib/converge";
+import { addRect, updateElement, dragElement, typeText, undo, byId, docElements, sceneElements, type El } from "../lib/scene";
+import { waitForConvergence, fingerprintFields } from "../lib/converge";
 
 async function setup(agents, name: string) {
   const [a, b, c] = agents;
@@ -13,9 +13,9 @@ async function setup(agents, name: string) {
   await waitForConvergence(agents);
 }
 
-// The same fields waitForConvergence's elementFingerprint compares (it deliberately
-// excludes boundElements, whose key order isn't meaningful and isn't part of identity).
-const fp = (e: any) => e && [e.version, e.versionNonce, e.isDeleted, e.x, e.y, e.width, e.height, e.strokeColor, e.text ?? null, e.index ?? null];
+// Reuse waitForConvergence's own notion of "agree" so the diagnostic can never drift
+// from the oracle and mislabel a divergence.
+const fp = (e: El | undefined) => e && fingerprintFields(e);
 
 /**
  * Wait for convergence; on failure, capture each agent's doc/scene state for every
@@ -74,17 +74,18 @@ test("concurrent reposition of the same element converges to one whole move or a
 test("concurrent text edits converge to one of the two texts, never an interleaving", async ({ agents }) => {
   const [a, b] = agents;
   await setup(agents, "text");
-  const textId = byId(await docElements(a.page), "shared")!.boundElements!.find((be) => be.type === "text")!.id;
+  const rect0 = byId(await docElements(a.page), "shared");
+  const textId = rect0?.boundElements?.find((be) => be.type === "text")?.id;
+  expect(textId, "rect has a bound text element").toBeTruthy();
   await Promise.all([typeText(a.page, "shared", "alpha"), typeText(b.page, "shared", "beta")]);
-  const result = await convergeOrDiagnose(agents, ["shared", textId], "concurrent text");
+  const result = await convergeOrDiagnose(agents, ["shared", textId!], "concurrent text");
   if (result.diverged) {
     if (result.docsAgree && !result.scenesMatchDocs) {
       test.fail(true, "known app bug: scene keeps stale local copy after property-level merge; see task-5-report.md");
     }
     throw result.err;
   }
-  expect(textId, "rect has a bound text element").toBeTruthy();
-  const text = byId(result.els, textId)!;
+  const text = byId(result.els, textId!)!;
   console.log(`[same-element] concurrent text outcome: "${text.text}"`);
   expect(["alpha", "beta"]).toContain(text.text);
 });

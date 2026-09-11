@@ -2,12 +2,18 @@
 import type { Agent } from "./agents";
 import { docElements, sceneElements, type El } from "./scene";
 
+/** The fields that make up an element's identity for convergence purposes (deliberately
+ *  excludes boundElements, whose key order differs harmlessly between the doc and live
+ *  scene representations and isn't part of what "converged" means). */
+export const fingerprintFields = (e: El) =>
+  [e.id, e.version, e.versionNonce, e.isDeleted, e.x, e.y, e.width, e.height, e.strokeColor, e.text ?? null, e.index ?? null];
+
 /** Order-independent identity of a list of elements, including the merged content we care about. */
 export function elementFingerprint(els: El[]): string {
   return JSON.stringify(
     [...els]
       .sort((p, q) => p.id.localeCompare(q.id))
-      .map((e) => [e.id, e.version, e.versionNonce, e.isDeleted, e.x, e.y, e.width, e.height, e.strokeColor, e.text ?? null, e.index ?? null]),
+      .map(fingerprintFields),
   );
 }
 
