@@ -22,7 +22,7 @@ test("concurrent reposition of the same element converges to one whole move or a
   const result = await convergeOrDiagnose(agents, ["shared"], "concurrent move");
   if (result.diverged) {
     if (result.docsAgree && !result.scenesMatchDocs) {
-      test.fail(true, "known app bug: scene keeps stale local copy after property-level merge; see task-5-report.md");
+      test.fail(true, "known app bug: scene keeps stale local copy after property-level merge; see 'Known app bug' in e2e/README.md");
     }
     throw result.err;
   }
@@ -49,7 +49,7 @@ test("concurrent text edits converge to one of the two texts, never an interleav
   const result = await convergeOrDiagnose(agents, ["shared", textId!], "concurrent text");
   if (result.diverged) {
     if (result.docsAgree && !result.scenesMatchDocs) {
-      test.fail(true, "known app bug: scene keeps stale local copy after property-level merge; see task-5-report.md");
+      test.fail(true, "known app bug: scene keeps stale local copy after property-level merge; see 'Known app bug' in e2e/README.md");
     }
     throw result.err;
   }
@@ -68,7 +68,7 @@ test("concurrent edits to different properties both survive", async ({ agents })
   const result = await convergeOrDiagnose(agents, ["shared"], "different-property");
   if (result.diverged) {
     if (result.docsAgree && !result.scenesMatchDocs) {
-      test.fail(true, "known app bug: scene keeps stale local copy after property-level merge; see task-5-report.md");
+      test.fail(true, "known app bug: scene keeps stale local copy after property-level merge; see 'Known app bug' in e2e/README.md");
     }
     throw result.err;
   }

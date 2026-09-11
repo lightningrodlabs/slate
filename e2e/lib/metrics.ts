@@ -33,6 +33,12 @@ export async function sample(agent: Agent): Promise<Sample> {
   return { t: Date.now(), agent: agent.name, docBytes: await docBytes(agent.page), tip: await tipHash(agent.page), ...inPage };
 }
 
+/** `Math.max` of a possibly empty list: `Math.max(...[])` is -Infinity, which would
+ *  be reported as a real measurement. */
+export function maxOrNull(values: number[]): number | null {
+  return values.length === 0 ? null : Math.max(...values);
+}
+
 export function percentile(values: number[], p: number): number {
   if (values.length === 0) return NaN;
   const s = [...values].sort((a, b) => a - b);

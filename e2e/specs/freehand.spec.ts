@@ -23,7 +23,7 @@ test("a long pencil stroke costs O(points) in the document and reaches every age
   const result = await convergeOrDiagnose(agents, [id], "freehand");
   if (result.diverged) {
     if (result.docsAgree && !result.scenesMatchDocs) {
-      test.fail(true, "known app bug: scene keeps stale content after merge; see task-5b-report.md");
+      test.fail(true, "known app bug: scene keeps stale content after merge; see 'Known app bug' in e2e/README.md");
     }
     throw result.err;
   }
@@ -31,7 +31,7 @@ test("a long pencil stroke costs O(points) in the document and reaches every age
   const bytesAfter = await docBytes(a.page);
 
   const stroke = byId(els, id)!;
-  const pointCount = await a.page.evaluate((id) => (window as any).__slate.board.state().excalidrawElements.find((e: any) => e.id === id).points.length, id);
+  const pointCount = await a.page.evaluate((id) => (window as any).__slate.docSnapshot().find((e: any) => e.id === id).points.length, id);
   const perPoint = (bytesAfter - bytesBefore) / pointCount;
   console.log(`[freehand] points=${pointCount} version=${stroke.version} docBytes ${bytesBefore} -> ${bytesAfter} (${perPoint.toFixed(1)} B/point) tip changed=${tipBefore !== (await tipHash(a.page))}`);
   expect(pointCount).toBeGreaterThan(STEPS / 2);
@@ -53,7 +53,7 @@ test("three agents drawing pencil strokes at once all keep their strokes", async
   const result = await convergeOrDiagnose(agents, ids, "freehand3");
   if (result.diverged) {
     if (result.docsAgree && !result.scenesMatchDocs) {
-      test.fail(true, "known app bug: scene keeps stale content after merge; see task-5b-report.md");
+      test.fail(true, "known app bug: scene keeps stale content after merge; see 'Known app bug' in e2e/README.md");
     }
     throw result.err;
   }

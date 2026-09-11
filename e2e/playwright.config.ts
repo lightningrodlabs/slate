@@ -28,12 +28,15 @@ export default defineConfig({
       gracefulShutdown: { signal: "SIGTERM", timeout: 15_000 },
     },
     {
-      command: `npx -w ui vite --port ${PORTS.ui} --strictPort --clearScreen false`,
+      // `npm run start -w ui`, not `vite` directly: the workspace's `prestart` runs
+      // `copy-assets`, which puts Excalidraw's fonts under ui/public. Without it the
+      // font requests 404 and text elements render with fallback metrics.
+      command: "npm run start -w ui",
       cwd: "..",
       url: `http://localhost:${PORTS.ui}/`,
       reuseExistingServer: true,
       timeout: 120_000,
-      env: { VITE_E2E: "1" },
+      env: { VITE_E2E: "1", UI_PORT: String(PORTS.ui) },
     },
   ],
 });

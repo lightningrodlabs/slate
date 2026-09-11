@@ -128,8 +128,11 @@ const pick = (e: any): El => ({
   text: e.text, index: e.index ?? null, boundElements: e.boundElements ?? null,
 });
 
+/** The document's elements, freshly materialised in the page (see testHook.docSnapshot):
+ *  `board.state()` would hand back the same object graph the live scene holds, so an
+ *  oracle built on it could not tell a stale scene from its document. */
 export const docElements = (page: Page): Promise<El[]> =>
-  page.evaluate(() => (window as any).__slate.board.state().excalidrawElements).then((els: any[]) => els.map(pick));
+  page.evaluate(() => (window as any).__slate.docSnapshot()).then((els: any[]) => els.map(pick));
 
 export const sceneElements = (page: Page): Promise<El[]> =>
   page.evaluate(() => (window as any).__slate.excalidrawAPI.getSceneElementsIncludingDeleted()).then((els: any[]) => els.map(pick));

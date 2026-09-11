@@ -5,7 +5,7 @@
 import { test, expect, createBoard, openBoard, type Agent } from "../lib/agents";
 import { addRect, updateElement, undo, docElements, sceneElements, byId, rects } from "../lib/scene";
 import { convergeOrDiagnose } from "../lib/converge";
-import { installLongTaskObserver, sample, percentile, writeReport, type Sample, type LatencyRecord } from "../lib/metrics";
+import { installLongTaskObserver, sample, percentile, maxOrNull, writeReport, type Sample, type LatencyRecord } from "../lib/metrics";
 
 const ROUNDS = Number(process.env.SOAK_ROUNDS ?? 60);
 const INTERVAL_MS = Number(process.env.SOAK_INTERVAL_MS ?? 1000);
@@ -69,7 +69,10 @@ test("three agents editing continuously stay converged and responsive", async ({
     for (let round = 0; round < ROUNDS; round++) {
       const r = rand();
       const sent = async (id: string) => {
-        const el = byId(await docElements(ag.page), id) ?? byId(await sceneElements(ag.page), id);
+        // The scene first: the edit lands there synchronously, while the document
+        // only catches up when the 1 s save throttle fires. Reading the doc's
+        // (older) version would start the clock late and bias latency low.
+        const el = byId(await sceneElements(ag.page), id) ?? byId(await docElements(ag.page), id);
         if (el) pending.push({ id, version: el.version, from: ag.name, sentAt: Date.now(), seenAt: {} });
       };
       if (r < 0.3 || mine.length === 0) {
@@ -104,20 +107,22 @@ test("three agents editing continuously stay converged and responsive", async ({
   await Promise.all([watcher, sampler]);
   if (result.diverged) {
     if (result.docsAgree && !result.scenesMatchDocs) {
-      test.fail(true, "known app bug: scene keeps stale content after merge; see task-5b-report.md");
+      test.fail(true, "known app bug: scene keeps stale content after merge; see 'Known app bug' in e2e/README.md");
     }
     throw result.err;
   }
   const finalEls = result.els;
 
-  const ms = latencies.map((l) => Math.max(...Object.values(l.seenAt)) - l.sentAt);
+  const ms = latencies.map((l) => maxOrNull(Object.values(l.seenAt))! - l.sentAt);
   const summary = {
     rounds: ROUNDS, agents: agents.length, edits: latencies.length + pending.length, unpropagated: pending.length,
-    latency: { p50: percentile(ms, 50), p95: percentile(ms, 95), max: Math.max(...ms) },
+    latency: { p50: percentile(ms, 50), p95: percentile(ms, 95), max: maxOrNull(ms) },
     liveRects: rects(finalEls).length, totalElements: finalEls.length,
     docBytes: Object.fromEntries(agents.map((ag) => [ag.name, samples.filter((s) => s.agent === ag.name).at(-1)?.docBytes])),
+    // Lower bound: distinct commit tips observed at sample times, so commits made
+    // and superseded between two samples are not counted.
     commits: Object.fromEntries(agents.map((ag) => [ag.name, new Set(samples.filter((s) => s.agent === ag.name).map((s) => s.tip)).size])),
-    longTaskMaxMs: Math.max(...samples.map((s) => s.longTaskMaxMs)),
+    longTaskMaxMs: maxOrNull(samples.map((s) => s.longTaskMaxMs)),
   };
   const path = `__results__/soak-${new Date().toISOString().replace(/[:.]/g, "-")}.json`;
   writeReport(path, { params: { ROUNDS, INTERVAL_MS, SAMPLE_MS, seed }, samples, latencies, summary });
