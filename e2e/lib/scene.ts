@@ -83,9 +83,17 @@ export async function typeText(page: Page, id: string, text: string) {
   await page.keyboard.press("Escape");
 }
 
-/** Draw one freehand stroke with the real mouse; returns the new element's id. */
+/** Draw one freehand stroke with the real mouse; returns the new element's id.
+ *  Remote updates are reconciled by fractional index, not append order, so under
+ *  concurrent drawing the scene's last element can be another agent's stroke that
+ *  arrived mid-gesture. Instead, snapshot the ids present before drawing and pick
+ *  the new freedraw element that wasn't there before: if several are new (a remote
+ *  stroke also landed during ours), the local stroke is the one whose last mutation
+ *  (the pointer-up) is most recent. */
 export async function drawStroke(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, steps: number, pauseMs = 8): Promise<string> {
   await focusCanvas(page);
+  const before: string[] = await page.evaluate(() =>
+    (window as any).__slate.excalidrawAPI.getSceneElementsIncludingDeleted().map((e: any) => e.id));
   await page.keyboard.press("p"); // freedraw tool
   await page.mouse.move(from.x, from.y);
   await page.mouse.down();
@@ -97,12 +105,15 @@ export async function drawStroke(page: Page, from: { x: number; y: number }, to:
   }
   await page.mouse.up();
   await page.keyboard.press("Escape");
-  return page.evaluate(() => {
+  return page.evaluate((beforeIds: string[]) => {
+    const beforeSet = new Set(beforeIds);
     const els = (window as any).__slate.excalidrawAPI.getSceneElements();
-    const last = els[els.length - 1];
-    if (!last || last.type !== "freedraw") throw new Error(`drawStroke: last element is ${last?.type}`);
-    return last.id as string;
-  });
+    const candidates = els.filter((e: any) => e.type === "freedraw" && !beforeSet.has(e.id));
+    if (candidates.length === 0) throw new Error("drawStroke: no new freedraw element found after stroke");
+    if (candidates.length === 1) return candidates[0].id as string;
+    candidates.sort((a: any, b: any) => (b.updated ?? 0) - (a.updated ?? 0));
+    return candidates[0].id as string;
+  }, before);
 }
 
 export async function undo(page: Page) {
