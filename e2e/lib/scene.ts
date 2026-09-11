@@ -14,10 +14,11 @@ export type El = {
 export const rects = (els: El[]) => els.filter((e) => e.type === "rectangle" && !e.isDeleted);
 export const byId = (els: El[], id: string) => els.find((e) => e.id === id);
 
-/** Give Excalidraw keyboard focus: click an empty spot of the canvas, then Escape to drop any selection. */
+/** Give Excalidraw keyboard focus: click the canvas centre, then Escape to drop any selection. */
 export async function focusCanvas(page: Page) {
-  const canvas = page.locator(".excalidraw__canvas.interactive").first();
-  await canvas.click({ position: { x: 20, y: 20 } });
+  const box = await page.locator(".excalidraw__canvas.interactive").first().boundingBox();
+  if (!box) throw new Error("focusCanvas: interactive canvas not found");
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.keyboard.press("Escape");
 }
 
