@@ -2,8 +2,8 @@
 // Scenario 2: two agents edit the same element at the same time while a third
 // only watches. Convergence is mandatory; which edit wins is reported.
 import { test, expect, createBoard, openBoard } from "../lib/agents";
-import { addRect, updateElement, dragElement, typeText, undo, byId, docElements, sceneElements, type El } from "../lib/scene";
-import { waitForConvergence, fingerprintFields } from "../lib/converge";
+import { addRect, updateElement, dragElement, typeText, undo, byId, docElements } from "../lib/scene";
+import { waitForConvergence, convergeOrDiagnose } from "../lib/converge";
 
 async function setup(agents, name: string) {
   const [a, b, c] = agents;
@@ -11,38 +11,6 @@ async function setup(agents, name: string) {
   await Promise.all([openBoard(b, hash), openBoard(c, hash)]);
   await addRect(a.page, { id: "shared", x: 400, y: 300, width: 200, height: 120, label: "shared" });
   await waitForConvergence(agents);
-}
-
-// Reuse waitForConvergence's own notion of "agree" so the diagnostic can never drift
-// from the oracle and mislabel a divergence.
-const fp = (e: El | undefined) => e && fingerprintFields(e);
-
-/**
- * Wait for convergence; on failure, capture each agent's doc/scene state for every
- * id in `elementIds` so a real divergence is reportable, and diagnose whether it's
- * the known "scene keeps a stale local copy after a property-level merge" edge
- * (docs agree, one or more scenes disagree with their own doc) or a genuine doc
- * disagreement.
- */
-async function convergeOrDiagnose(agents, elementIds: string[], label: string) {
-  try {
-    return { els: await waitForConvergence(agents), diverged: false as const };
-  } catch (err) {
-    const states = await Promise.all(agents.map(async (ag) => {
-      const docs = await docElements(ag.page);
-      const scenes = await sceneElements(ag.page);
-      return {
-        agent: ag.name,
-        elements: Object.fromEntries(elementIds.map((id) => [id, { doc: byId(docs, id), scene: byId(scenes, id) }])),
-      };
-    }));
-    console.log(`[same-element] ${label} divergence:\n${JSON.stringify(states, null, 2)}`);
-    const docsAgree = elementIds.every((id) =>
-      states.every((s) => JSON.stringify(fp(s.elements[id].doc)) === JSON.stringify(fp(states[0].elements[id].doc))));
-    const scenesMatchDocs = elementIds.every((id) =>
-      states.every((s) => JSON.stringify(fp(s.elements[id].scene)) === JSON.stringify(fp(s.elements[id].doc))));
-    return { diverged: true as const, docsAgree, scenesMatchDocs, states, err };
-  }
 }
 
 test("concurrent reposition of the same element converges to one whole move or a merge", async ({ agents }) => {

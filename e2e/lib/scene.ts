@@ -83,6 +83,28 @@ export async function typeText(page: Page, id: string, text: string) {
   await page.keyboard.press("Escape");
 }
 
+/** Draw one freehand stroke with the real mouse; returns the new element's id. */
+export async function drawStroke(page: Page, from: { x: number; y: number }, to: { x: number; y: number }, steps: number, pauseMs = 8): Promise<string> {
+  await focusCanvas(page);
+  await page.keyboard.press("p"); // freedraw tool
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  for (let i = 1; i <= steps; i++) {
+    // a gentle sine wobble so consecutive points are never identical
+    const t = i / steps;
+    await page.mouse.move(from.x + (to.x - from.x) * t, from.y + (to.y - from.y) * t + Math.sin(t * 12) * 15);
+    if (pauseMs) await page.waitForTimeout(pauseMs);
+  }
+  await page.mouse.up();
+  await page.keyboard.press("Escape");
+  return page.evaluate(() => {
+    const els = (window as any).__slate.excalidrawAPI.getSceneElements();
+    const last = els[els.length - 1];
+    if (!last || last.type !== "freedraw") throw new Error(`drawStroke: last element is ${last?.type}`);
+    return last.id as string;
+  });
+}
+
 export async function undo(page: Page) {
   await focusCanvas(page);
   await page.keyboard.press("Escape");
