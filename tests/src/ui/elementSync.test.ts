@@ -4,7 +4,8 @@ import {
   incomingWins,
   elementsNewerThanDoc,
   mergeElementsIntoDoc,
-  sameElements,
+  docElementsForScene,
+  sceneNeedsUpdate,
 } from "../../../ui/src/elementSync";
 
 const el = (id: string, version: number, versionNonce = 1, extra: Record<string, unknown> = {}) =>
@@ -109,12 +110,47 @@ describe("mergeElementsIntoDoc inside automerge", () => {
   });
 });
 
-describe("sameElements", () => {
-  it("compares id, version and nonce positionally", () => {
-    expect(sameElements([el("a", 1, 1)], [el("a", 1, 1, { x: 9 })])).toBe(true);
-    expect(sameElements([el("a", 1, 1)], [el("a", 2, 1)])).toBe(false);
-    expect(sameElements([el("a", 1, 1), el("b", 1, 1)], [el("b", 1, 1), el("a", 1, 1)])).toBe(false);
-    expect(sameElements([el("a", 1, 1)], [])).toBe(false);
+describe("docElementsForScene", () => {
+  it("returns deep copies: Excalidraw mutates scene elements in place and must not touch the doc", () => {
+    const source = el("a", 1, 1, { x: 0, points: [[0, 0], [1, 1]] });
+    const docState = { excalidrawElements: [source] };
+    const [copy] = docElementsForScene(docState as any);
+    expect(copy).toEqual(source);
+    expect(copy).not.toBe(source);
+    copy.x = 99;
+    copy.version = 7;
+    (copy.points as number[][])[0][0] = 42;
+    (copy.points as number[][]).push([2, 2]);
+    expect(source.x).toBe(0);
+    expect(source.version).toBe(1);
+    expect(source.points).toEqual([[0, 0], [1, 1]]);
+  });
+  it("is empty when the document has no elements yet", () => {
+    expect(docElementsForScene(undefined)).toEqual([]);
+    expect(docElementsForScene({} as any)).toEqual([]);
+  });
+});
+
+describe("sceneNeedsUpdate", () => {
+  it("is false when the reconciled list matches the scene", () => {
+    const local = [el("a", 1, 1, { x: 5 }), el("b", 2, 3)];
+    const reconciled = [el("a", 1, 1, { x: 5 }), el("b", 2, 3)];
+    expect(sceneNeedsUpdate(local, reconciled)).toBe(false);
+    // and the common case, where reconcile hands back the very same local objects
+    expect(sceneNeedsUpdate(local, local)).toBe(false);
+  });
+  it("is true when content differs at equal version and nonce (the post-merge tie)", () => {
+    expect(sceneNeedsUpdate([el("a", 4, 9, { x: 0 })], [el("a", 4, 9, { x: 250 })])).toBe(true);
+  });
+  it("is true when the order of ids differs", () => {
+    expect(sceneNeedsUpdate([el("a", 1, 1), el("b", 1, 1)], [el("b", 1, 1), el("a", 1, 1)])).toBe(true);
+  });
+  it("is true when the lengths differ", () => {
+    expect(sceneNeedsUpdate([el("a", 1, 1)], [])).toBe(true);
+    expect(sceneNeedsUpdate([], [el("a", 1, 1)])).toBe(true);
+  });
+  it("is true when a version bump arrives", () => {
+    expect(sceneNeedsUpdate([el("a", 1, 1)], [el("a", 2, 1)])).toBe(true);
   });
 });
 

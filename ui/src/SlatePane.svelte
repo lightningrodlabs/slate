@@ -1,7 +1,7 @@
 <script lang="ts">
   import React from 'react';
   import ReactDOM from 'react-dom';
-  import { getContext, afterUpdate, onMount } from "svelte";
+  import { getContext, afterUpdate, onMount, onDestroy } from "svelte";
   import type { SlateStore } from "./store";
   import { v1 as uuidv1 } from "uuid";
   import { fromUint8Array } from "js-base64";
@@ -21,7 +21,7 @@
   import { Excalidraw, CaptureUpdateAction, reconcileElements } from "@excalidraw/excalidraw";
   import type { ExcalidrawImperativeAPI, BinaryFiles, AppState, OrderedExcalidrawElement, RemoteExcalidrawElement } from "./excalidrawTypes";
   import type { BoardState } from "./board";
-  import { elementsNewerThanDoc, sameElements } from "./elementSync";
+  import { elementsNewerThanDoc, docElementsForScene, sceneNeedsUpdate } from "./elementSync";
   import ReactAdapter from "./ReactAdapter.svelte";
   import AboutDialog from "./AboutDialog.svelte";
   import type { WAL } from "@theweave/api";
@@ -53,9 +53,13 @@
 
   const applyDocToScene = (docState: BoardState) => {
     const local = excalidrawAPI.getSceneElementsIncludingDeleted()
-    const remote = docState.excalidrawElements as unknown as readonly RemoteExcalidrawElement[]
+    // Clone: reconcile hands whatever objects it is given straight back into the
+    // scene, and Excalidraw mutates scene elements in place. Without the copy the
+    // document snapshot would be mutated by every drag and the save comparison
+    // would compare the scene against itself. See elementSync.docElementsForScene.
+    const remote = docElementsForScene(docState as any) as unknown as readonly RemoteExcalidrawElement[]
     const reconciled = reconcileElements(local, remote, excalidrawAPI.getAppState())
-    if (!sameElements(local, reconciled)) {
+    if (sceneNeedsUpdate(local as any, reconciled as any)) {
       // NEVER: remote work must not enter the local undo stack
       excalidrawAPI.updateScene({ elements: reconciled, captureUpdate: CaptureUpdateAction.NEVER })
     }
@@ -69,6 +73,12 @@
         tryToDownloadFile(id, hash)
       }
     }
+    // Reconcile can leave the scene ahead of the doc: it keeps local copies that
+    // are newer, keeps the element the user is editing, and bumps invalid
+    // fractional indices. Nothing else would ever push those, so kick the
+    // (throttled, version-gated) save; when the scene matches the doc it is a
+    // no-op.
+    pushSceneToDoc(excalidrawAPI.getSceneElementsIncludingDeleted(), excalidrawAPI.getFiles())
   }
   const downloadingFiles = new Set<string>()
 
@@ -150,6 +160,13 @@
   const onExcalidrawChange = (elements: readonly OrderedExcalidrawElement[], _appState: AppState, files: BinaryFiles) => {
     pushSceneToDoc(elements, files)
   }
+
+  // The pane is keyed on the active board, so it is destroyed on every board
+  // switch. Drop any trailing save still queued for the board we are leaving:
+  // it would otherwise fire against whichever board is active by then.
+  onDestroy(() => {
+    pushSceneToDoc.cancel()
+  })
 
   const embedToolFrame = (element, state) => {
     return React.createElement('iframe', { src: element.link, style: { width: "100%", height: "100%", bgColor: "black"}})

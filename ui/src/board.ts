@@ -85,13 +85,10 @@ export const boardGrammar = {
         // Version-gated, property-level merge (see elementSync.ts). Elements are
         // never removed: Excalidraw deletes by setting `isDeleted`, and z-order is
         // carried by each element's fractional `index`, so the list is append-only.
-        const result = mergeElementsIntoDoc(
+        mergeElementsIntoDoc(
           state.excalidrawElements as unknown as SyncableElement[],
           delta.excalidrawElements as unknown as readonly SyncableElement[],
         )
-        if (result.added || result.updated) {
-          console.log("Merged excalidraw elements:", result)
-        }
         break;
       }
       case "set-excalidraw-files":

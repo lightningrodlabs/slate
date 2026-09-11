@@ -107,13 +107,47 @@ export function mergeElementsIntoDoc(
   return result;
 }
 
-/** Cheap identity check between two element lists: same ids, versions and nonces in order. */
-export function sameElements(a: readonly SyncableElement[], b: readonly SyncableElement[]): boolean {
-  if (a.length !== b.length) return false;
-  for (let i = 0; i < a.length; i++) {
-    if (a[i].id !== b[i].id || a[i].version !== b[i].version || a[i].versionNonce !== b[i].versionNonce) {
-      return false;
-    }
+/**
+ * The document's elements, deep-copied, ready to hand to Excalidraw's reconciler.
+ *
+ * Whatever objects go into `reconcileElements` come back out of it, and
+ * `updateScene` stores them as the live scene without copying. Excalidraw then
+ * mutates live elements in place (`mutateElement` on every drag, resize and text
+ * edit), so handing it the document's own objects would silently mutate the
+ * snapshot the next save compares against: the scene would always look identical
+ * to the doc and no local edit would ever be sent. Cloning at this boundary keeps
+ * the two graphs separate.
+ */
+export function docElementsForScene<T extends SyncableElement>(
+  docState: { excalidrawElements?: readonly T[] } | null | undefined,
+): T[] {
+  const elements = docState?.excalidrawElements;
+  if (!elements) return [];
+  return elements.map(e => cloneDeep(e) as T);
+}
+
+/**
+ * Does the reconciled list differ from what the scene currently holds?
+ *
+ * Identity (id/version/nonce) is not enough: after automerge merges two edits made
+ * at the same version, a peer can hold an element with the document's exact version
+ * and versionNonce but stale content, and skipping `updateScene` would leave that
+ * peer's canvas permanently behind its own document. So compare content too —
+ * but only where reconcile actually chose the remote copy. Where it kept the local
+ * element it returns that very object, and an identity check is both correct and
+ * free.
+ */
+export function sceneNeedsUpdate(
+  local: readonly SyncableElement[],
+  reconciled: readonly SyncableElement[],
+): boolean {
+  if (local.length !== reconciled.length) return true;
+  for (let i = 0; i < local.length; i++) {
+    const l = local[i];
+    const r = reconciled[i];
+    if (l.id !== r.id) return true;
+    if (l === r) continue; // reconcile kept the local copy
+    if (!isEqual(toPlainElement(l), toPlainElement(r))) return true;
   }
-  return true;
+  return false;
 }

@@ -13,7 +13,7 @@ import {
 import type { SynStore } from "@holochain-syn/core";
 import type { SlateStore } from "./store";
 import { boardGrammar, type Board } from "./board";
-import type { ExcalidrawImperativeAPI } from "./excalidrawTypes";
+import type { ExcalidrawElement, ExcalidrawImperativeAPI } from "./excalidrawTypes";
 
 export type SlateTestHook = {
   store?: SlateStore;
@@ -29,6 +29,7 @@ export type SlateTestHook = {
     CaptureUpdateAction: typeof CaptureUpdateAction;
   };
   docBytes: () => number;
+  docSnapshot: () => ExcalidrawElement[];
   tipHash: () => string | undefined;
   participantCount: () => number;
 };
@@ -52,6 +53,16 @@ export function installTestHook(partial: Partial<SlateTestHook>): void {
         const session = window.__slate?.board?.session;
         if (!session) return 0;
         return Automerge.save(get(session.docState) as any).byteLength;
+      },
+      // A freshly materialised copy of the document's elements. `board.state()` is a
+      // `get()` of a derived store, so successive reads inside one document version
+      // hand back the same object graph the live scene may be holding; an oracle
+      // built on that cannot tell the scene and the doc apart.
+      docSnapshot: () => {
+        const session = window.__slate?.board?.session;
+        if (!session) return [];
+        const doc = Automerge.toJS(get(session.docState) as any) as any;
+        return (doc?.excalidrawElements ?? []) as ExcalidrawElement[];
       },
       tipHash: () => {
         const session = window.__slate?.board?.session;

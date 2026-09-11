@@ -26,6 +26,7 @@
   installTestHook({ store, synStore })
 
   $: activeBoardHash = store.boardList.activeBoardHash
+  $: activeBoardHashB64 = store.boardList.activeBoardHashB64
   $: activeBoard = store.boardList.activeBoard
 
   setContext('synStore', {
@@ -73,7 +74,12 @@
           {/if}
 
           {#if $activeBoardHash !== undefined}
-            <SlatePane activeBoard={$activeBoard}/>
+            <!-- Keyed on the board: switching boards must destroy the pane and its
+                 Excalidraw instance, or the outgoing board's scene would be
+                 reconciled into (and saved onto) the incoming board's document. -->
+            {#key $activeBoardHashB64}
+              <SlatePane activeBoard={$activeBoard}/>
+            {/key}
           {/if}
         </div>
       </div>
