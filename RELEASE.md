@@ -19,12 +19,22 @@ not carry over, and a group has to move across together — a 0.7 agent cannot s
 | line | Holochain | `versionBranch` | UI versions |
 |---|---|---|---|
 | old | 0.6 | `0.4.x` | up to `0.4.5` (tag `v0.4.5`) |
-| new | 0.7 | `0.5.x` | from `0.5.0` |
+| 0.7.0 | 0.7.0 | `0.5.x` | `0.5.x` (happ `happ-v0.5.0`) |
+| current | 0.7.1 | `0.6.x` | from `0.6.0` |
 
-`dnaVersion` in `ui/package.json` is `0.5.0`, so the canonical happ release tag is
-`happ-v0.5.0`. **Before cutting anything, check the tag namespace is free** — the
-repo already carries `v0.0.1`, `v0.3.0`–`v0.3.3` and `v0.4.0`–`v0.4.5`, and no
-`v0.5.*` or `happ-v*` tag exists (`git ls-remote --tags origin`).
+### Slate 0.6.0: a new Holochain 0.7.1 network
+
+Slate 0.6.0 (DNA version 0.6.0) uses Holochain 0.7.1, syn 0.701.1, profiles
+0.702.0 and file-storage 0.701.0. It is a new network again. Holochain 0.7.1
+changed the capability-grant format, so these zomes cannot start on a 0.7.0
+conductor. Slate 0.6.0 needs Moss 0.16.0-rc.1 or later. The 0.5.x line
+(`happ-v0.5.0`) cannot see the 0.6.0 network, and boards from 0.5.x do not carry
+over. A group must upgrade together. To move board contents, use **Export All
+Boards** in the About dialog on 0.5.x and **Import Boards** on 0.6.0.
+
+`dnaVersion` in `ui/package.json` is `0.6.0`, so the canonical happ release tag is
+`happ-v0.6.0`. **Before cutting anything, check the tag namespace is free**
+(`git ls-remote --tags origin`): no `v0.6.*` or `happ-v0.6.*` tag may exist yet.
 
 ## Why the happ is frozen (never rebuilt)
 
@@ -109,7 +119,7 @@ network. To get the hashes for an artifact locally: `npm run weave-hash`.
 
 ## What the `hdi` / `hdk` pins do, and what actually freezes the DNA
 
-The `=0.8.0` / `=0.7.0` pins in the root `Cargo.toml` `[workspace.dependencies]`
+The `=0.8.1` / `=0.7.1` pins in the root `Cargo.toml` `[workspace.dependencies]`
 are load-bearing for this repo's own crates: `dnas/slate/zomes/integrity/file_storage`
 writes `hdi = { workspace = true }` and `dnas/slate/zomes/coordinator/file_storage`
 writes `hdk = { workspace = true }`. The syn and profiles wrapper zomes take theirs
@@ -117,7 +127,7 @@ transitively from the git tags instead.
 
 But the pins are documentation, not the mechanism. What actually reproduces the
 canonical wasm is the committed `Cargo.lock` plus the three git **tags**
-(`holochain-apps/syn` `v0.700.1`, `holochain-open-dev/profiles` `v0.701.0`,
-`holochain-open-dev/file-storage` `v0.700.0`) — and, in the end, the fact that the
-happ is never rebuilt at all. Do not bump `hdi`/`hdk` on this line, including for a
-0.7.1 patch release: that is a new DNA hash and a new network.
+(`holochain-apps/syn` `v0.701.1`, `holochain-open-dev/profiles` `v0.702.0`,
+`holochain-open-dev/file-storage` `v0.701.0`) — and, in the end, the fact that the
+happ is never rebuilt at all. Do not bump `hdi`/`hdk` or these tags on a released
+line: that is a new DNA hash and a new network, which needs a new `dnaVersion`.
