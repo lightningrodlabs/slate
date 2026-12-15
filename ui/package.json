@@ -10,7 +10,8 @@
     "build": "vite build",
     "build-check": "npm run check && vite build",
     "check": "svelte-check --tsconfig ./tsconfig.json",
-    "package": "rm -f dist.zip && npm run build && cd dist && bestzip ../dist.zip *"
+    "package": "rm -f dist.zip && npm run build && cd dist && bestzip ../dist.zip *",
+    "test": "vitest run --dir tests"
   },
   "dependencies": {
     "@holochain-open-dev/file-storage": "^0.701.0",
@@ -18,8 +19,8 @@
     "@holochain-open-dev/profiles": "^0.702.0",
     "@holochain-open-dev/stores": "^0.701.0",
     "@holochain-open-dev/utils": "^0.701.0",
-    "@holochain-syn/core": "^0.701.1",
-    "@theweave/api": "^0.7.0-rc.1",
+    "@holochain-syn/core": "^0.701.2",
+    "@theweave/api": "^0.7.0-rc.7",
     "@holochain/client": "^0.21.1",
     "@mdi/js": "^7.1.96",
     "@ts-stack/markdown": "^1.5.0",
@@ -34,8 +35,8 @@
     "vite-plugin-wasm": "^3.5.0"
   },
   "devDependencies": {
-    "@theweave/cli": "^0.16.0-rc.2",
-    "@theweave/elements": "^0.7.0-rc.1",
+    "@theweave/cli": "^0.16.0-rc.14",
+    "@theweave/elements": "^0.7.0-rc.3",
     "@sveltejs/vite-plugin-svelte": "^2.0.2",
     "@tsconfig/svelte": "^3.0.0",
     "bestzip": "^2.2.0",
@@ -43,7 +44,8 @@
     "svelte-check": "^2.10.3",
     "tslib": "^2.4.1",
     "typescript": "^5.9.3",
-    "vite": "^4.0.4"
+    "vite": "^4.0.4",
+    "vitest": "^0.28.4"
   },
   "type": "module"
 }
