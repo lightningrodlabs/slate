@@ -175,8 +175,9 @@ export class Board {
 
   async leave() {
     if (this.session) {
-      this.session.leaveSession()
+      const session = this.session
       this.session = undefined
+      await session.leaveSession()
       console.log("LEFT SESSION")
     }
   }

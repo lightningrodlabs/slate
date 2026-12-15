@@ -142,7 +142,7 @@ export class BoardList {
                 else console.log("Board Not Found!")
             } else {
                 const board = await this.getBoard(hash)
-                board.commitChanges()
+                await board.commitChanges()
             }
             this.setActiveBoard(undefined)
         }
